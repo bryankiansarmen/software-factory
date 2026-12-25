@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    uses: bryankiansarmen/software-factory/.github/workflows/node-ci.yml@v1
+    with:
+      e2e: true # Set to false when the project has no web interface
+
+  secrets:
+    uses: bryankiansarmen/software-factory/.github/workflows/secret-scan.yml@v1

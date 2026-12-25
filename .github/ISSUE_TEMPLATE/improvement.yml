@@ -1,0 +1,23 @@
+name: Factory improvement
+description: A change to the factory that came out of a retro.
+labels: [improvement]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: The project, the ticket and what it cost.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: Proposed change
+      description: Prefer an automated check to a written rule.
+    validations:
+      required: true
+  - type: input
+    id: second
+    attributes:
+      label: Second project that needed it
+      description: Required before code moves into a template or shared package.

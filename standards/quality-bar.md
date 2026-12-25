@@ -1,0 +1,25 @@
+# Quality bar
+
+What must pass before the owner is asked to merge.
+
+| Check | Applies to | Where it runs |
+|---|---|---|
+| Formatting, lint, types, tests, build | All projects | `node-ci.yml` |
+| No high-severity advisories in production dependencies | All projects | `node-ci.yml` |
+| No secrets in the git history | All projects | `secret-scan.yml` |
+| End-to-end smoke test, including an accessibility scan | Web apps | `node-ci.yml` with `e2e: true` |
+| Evals at or above the baseline | AI features | Project CI |
+| Review against the spec and coding standards | All changes | `/implement`, before the PR |
+
+Shared CI for Python is added with the first Python project. Until then, a Python project runs the same kinds of checks in its own workflow.
+
+## Coverage
+
+Core logic starts at 80%, set in the project's test configuration. There is no target for the whole repository, because that rewards testing trivial code.
+
+## Evals
+
+- Keep the cases and the baseline in the repository, and include known failures.
+- Run them when a prompt, model, tool or retrieval step changes.
+- Results vary between runs. Repeat enough times to tell a real drop from noise, and record how many.
+- Raising the baseline is normal. Lowering it needs the owner's approval and a written reason.

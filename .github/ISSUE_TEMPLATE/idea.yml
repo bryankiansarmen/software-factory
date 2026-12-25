@@ -1,0 +1,67 @@
+name: Idea
+description: Something that could become a project. This repo is public, so keep client and sensitive ideas out.
+title: "Idea: "
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Who has it, and what do they do about it today?
+    validations:
+      required: true
+  - type: textarea
+    id: smallest
+    attributes:
+      label: Smallest useful version
+      description: The least that would prove the idea works.
+    validations:
+      required: true
+  - type: dropdown
+    id: value
+    attributes:
+      label: Value to the reader or user
+      options: ["1 - nice to have", "2 - useful", "3 - clearly wanted"]
+    validations:
+      required: true
+  - type: dropdown
+    id: skills
+    attributes:
+      label: Skills shown
+      options:
+        [
+          "1 - already in my portfolio",
+          "2 - deepens a skill",
+          "3 - fills a gap",
+        ]
+    validations:
+      required: true
+  - type: dropdown
+    id: effort
+    attributes:
+      label: Effort to first release
+      options:
+        [
+          "1 - more than 20 tickets",
+          "2 - 10 to 20 tickets",
+          "3 - fewer than 10 tickets",
+        ]
+    validations:
+      required: true
+  - type: dropdown
+    id: cost
+    attributes:
+      label: Running cost
+      options:
+        [
+          "1 - needs paid services",
+          "2 - free with limits that may bite",
+          "3 - free",
+        ]
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence and risks
+      description: What supports these scores, and what could prove the idea wrong?
