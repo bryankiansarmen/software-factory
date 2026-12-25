@@ -13,6 +13,10 @@ What must pass before the owner is asked to merge.
 
 Shared CI for Python is added with the first Python project. Until then, a Python project runs the same kinds of checks in its own workflow.
 
+## Flaky tests
+
+A test that passes only on a retry fails CI. Set `failOnFlakyTests: !!process.env.CI` in the Playwright config, and keep retries on so that a trace is recorded. Fix the cause, which may be a real bug. If it can't be fixed now, skip the test with a link to its ticket.
+
 ## Coverage
 
 Core logic starts at 80%, set in the project's test configuration. There is no target for the whole repository, because that rewards testing trivial code.

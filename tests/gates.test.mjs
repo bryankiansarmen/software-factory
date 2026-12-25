@@ -37,6 +37,36 @@ const blocked = [
   "CI=1 gh pr merge 1",
   "gh pr \\\n merge 1",
   "(gh pr merge 1)",
+  "gh -R o/r pr merge 1",
+  "gh pr --repo o/r merge 1",
+  "gh --repo=o/r pr merge 1",
+  "timeout 60 gh pr merge 1",
+  "timeout -k 5s 1m gh pr merge 1",
+  "echo 1 | xargs -n 1 gh pr merge",
+  "eval 'gh pr merge 1'",
+  "cmd /c gh pr merge 1",
+  "cmd //c gh pr merge 1",
+  'echo "$(gh pr merge 1)"',
+  "git switch main && git merge feat && git push",
+  "git checkout main; git push origin HEAD",
+  "git push origin v1",
+  "git push origin v1.2.0",
+  "git push origin tag nightly",
+  "git push origin HEAD:refs/tags/v2",
+  "git push --tags",
+  "git push --follow-tags origin feat",
+  "npm run deploy",
+  "npm --silent run release",
+  "yarn deploy:prod",
+  "render deploys create srv-1",
+  "render -o json services delete srv-1",
+  "render restart srv-1",
+  "render psql db-1",
+  "npx prisma migrate deploy",
+  "vercel env add KEY production",
+  "vercel env update KEY --environment production --yes",
+  "vercel env run -e production -- next build",
+  "vercel pull --environment=production",
 ];
 
 const allowed = [
@@ -55,6 +85,18 @@ const allowed = [
   "supabase db reset",
   "supabase start",
   "npm run build",
+  "npm run deploy:preview",
+  "npm test -- release",
+  "npm install release",
+  "render deploys list srv-1",
+  "render services",
+  "npx prisma migrate dev",
+  "vercel env ls production",
+  "vercel env pull .env.local",
+  "timeout 60 npm test",
+  "git push origin v2-layout",
+  "gh -R o/r pr view 1",
+  "gh pr create --body \"$(cat <<'EOF'\nThe hook blocks:\ngh pr merge 1\nEOF\n)\"",
   "",
 ];
 
@@ -66,6 +108,13 @@ test("a bare push depends on the current branch", () => {
     assert.ok(on("main")(line), line);
     assert.equal(on("feat")(line), null, line);
   }
+});
+
+test("a push after switching branches uses the new branch", () => {
+  assert.equal(on("main")("git switch -c feat && git push -u origin HEAD"), null);
+  assert.equal(on("main")("git checkout -b feat && git push"), null);
+  assert.ok(on("main")("git checkout src/app.ts && git push"), "a file path is not a branch");
+  assert.ok(on("main")("git switch -c feat && cd ../other && git push"), "other folders keep theirs");
 });
 
 const hook = fileURLToPath(new URL("../templates/base/.claude/hooks/gates.mjs", import.meta.url));

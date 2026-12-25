@@ -32,7 +32,8 @@ The four hexagons are gates that only the owner passes. Everything between them 
 ## Roadmap
 
 - [x] Foundation: workflow, standards, base template and shared CI
-- [ ] Proof: connect one existing project
+- [x] Proof: connect one existing project
+- [ ] Full run: take one feature from spec to retro
 - [ ] Ideas: score candidates and choose the first new product
 - [ ] First product: build it, extracting a Python AI template along the way
 - [ ] Later: full-stack template and unattended work
