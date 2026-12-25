@@ -9,12 +9,13 @@
 
 ## The command hook
 
-`.claude/hooks/gates.mjs` runs before every shell command an agent makes. It blocks merging and approving PRs, pushing to `main`, force pushes, releases, production deployments and changes to hosted databases. The full list is in [the tests](../tests/gates.test.mjs).
+`.claude/hooks/gates.mjs` runs before every shell command an agent makes. It blocks merging and approving PRs, pushing to `main`, force pushes, version tags, releases, production deployments, production variables and changes to hosted services and databases. The full list is in [the tests](../tests/gates.test.mjs).
 
 It is a safeguard against mistakes, with known limits:
 
 - It sees shell commands only, not connectors (MCP servers) or scripts that call an API themselves.
-- It reads commands as written, so aliases, variables and generated commands can hide one.
+- It reads commands as written, so aliases, variables, heredocs and generated commands can hide one.
+- It knows a script only by name: `npm run deploy` is blocked, but `npm run ship` is not.
 - It needs Node.js to be installed.
 
 So keep production credentials out of agent sessions, and use local or preview environments for development.
