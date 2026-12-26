@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { checkPullRequest, closedTickets } from "./check.mjs";
+import { checkPullRequest, closedTickets, writtenBlockers } from "./check.mjs";
 
 const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_EVENT_PATH } = process.env;
 
@@ -15,9 +15,77 @@ async function get(path, accept = "application/vnd.github+json") {
       signal: AbortSignal.timeout(30_000),
     },
   );
-  if (!response.ok) throw new Error(`GET ${path}: HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(`GET ${path}: HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
   return accept.includes("raw") ? response.text() : response.json();
 }
+
+async function getOrNull(request) {
+  try {
+    return await request();
+  } catch (error) {
+    // GitHub answers 410 for a deleted issue.
+    if ([404, 410].includes(error.status)) return null;
+    throw error;
+  }
+}
+
+const getTemplate = (ref) =>
+  getOrNull(() =>
+    get(
+      `contents/.github/pull_request_template.md?ref=${encodeURIComponent(ref)}`,
+      "application/vnd.github.raw+json",
+    ),
+  );
+
+const getIssue = (number) => getOrNull(() => get(`issues/${number}`));
+
+async function readTicket(ticket) {
+  const issue = await getIssue(ticket);
+  if (!issue) {
+    const problem = `Ticket #${ticket} doesn't exist, or this check can't read it.`;
+    return { number: ticket, openBlockers: [], problems: [problem] };
+  }
+
+  const { numbers, unreadable } = writtenBlockers(issue.body);
+  const problems = unreadable.map(
+    (entry) =>
+      `Can't read "${entry}" under "Blocked by" in #${ticket}. Write it as "#3, #4" or "none".`,
+  );
+
+  let linked = await getOrNull(() =>
+    getAll(`issues/${ticket}/dependencies/blocked_by`),
+  );
+  if (!linked) {
+    linked = [];
+    console.log(
+      `::warning::GitHub's linked blockers for #${ticket} were not found. Only its text was checked.`,
+    );
+  }
+
+  const written = await Promise.all(numbers.map(getIssue));
+  numbers.forEach((number, i) => {
+    if (!written[i])
+      problems.push(
+        `#${ticket} says it is blocked by #${number}, which doesn't exist or can't be read.`,
+      );
+  });
+
+  const open = [...linked, ...written].filter((blocker) => blocker?.state === "open");
+  const openBlockers = [...new Set(open.map(({ number }) => number))];
+  return { number: ticket, openBlockers, problems };
+}
+
+// A ticket that can't be read must not hide the pull request's other problems.
+const tryReadTicket = (ticket) =>
+  readTicket(ticket).catch((error) => ({
+    number: ticket,
+    openBlockers: [],
+    problems: [`Could not check #${ticket}. ${error.message}`],
+  }));
 
 async function getAll(path) {
   const all = [];
@@ -37,28 +105,24 @@ try {
   const { number } = event.pull_request;
   // Read again, because a re-run gets the description from the first run.
   const pr = await get(`pulls/${number}`);
-  const [files, template] = await Promise.all([
+  const [files, commits] = await Promise.all([
     getAll(`pulls/${number}/files`),
-    // From the target branch, so a pull request can't loosen its own rules.
-    get(
-      `contents/.github/pull_request_template.md?ref=${encodeURIComponent(pr.base.ref)}`,
-      "application/vnd.github.raw+json",
-    ),
+    getAll(`pulls/${number}/commits`),
   ]);
+  // From the target branch, so a pull request can't loosen its own rules. The
+  // one that first adds the template is checked against its own copy.
+  const template =
+    (await getTemplate(pr.base.ref)) ?? (await getTemplate(pr.head.sha));
 
-  const openBlockers = {};
-  for (const ticket of closedTickets(pr.body)) {
-    const blockers = await getAll(`issues/${ticket}/dependencies/blocked_by`);
-    openBlockers[ticket] = blockers
-      .filter((blocker) => blocker.state === "open")
-      .map((blocker) => blocker.number);
-  }
+  const tickets = await Promise.all(closedTickets(pr.body).map(tryReadTicket));
 
   const problems = checkPullRequest({
     body: pr.body,
     template,
     files: files.map((file) => file.filename),
-    openBlockers,
+    // GitHub lists at most 250 commits, which can leave out the latest.
+    commits: [...commits.map((commit) => commit.sha), pr.head.sha],
+    tickets,
   });
   for (const problem of problems) console.log(`::error::${escape(problem)}`);
   if (problems.length) process.exitCode = 1;
