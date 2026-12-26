@@ -7,6 +7,13 @@ const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)\b/gi;
 const NO_TICKET = /^No ticket:[ \t]*\S/im;
 const EMPTY = /^(n\/?a|none|no|not needed|not applicable|todo|tbd|-)?\W*$/i;
 
+// Both ways a ticket can name its blockers in text: a "Blocked by" heading, which
+// the ticket form creates, or a "Blocked by: #12" line.
+const BLOCKED_BY_SECTION =
+  /^#{1,6}[ \t]+Blocked by:?[ \t]*\n([\s\S]*?)(?=^#{1,6}[ \t]|$(?![\s\S]))/gim;
+const BLOCKED_BY_LINE = /^[ \t]*(?:[-*][ \t]+)?\**Blocked by\b(.*)$/gim;
+const COMMIT = /\b[0-9a-f]{7,40}\b/i;
+
 const withoutComments = (text) => text.replace(/<!--[\s\S]*?(-->|$)/g, "");
 const readable = (text) =>
   withoutComments((text ?? "").replace(/\r\n/g, "\n")).replace(
@@ -54,10 +61,23 @@ export function closedTickets(body) {
   ];
 }
 
+/** The blockers written in a ticket's text, open or not. */
+export function writtenBlockers(ticketBody) {
+  const text = readable(ticketBody);
+  const named = [BLOCKED_BY_SECTION, BLOCKED_BY_LINE].flatMap((pattern) =>
+    [...text.matchAll(pattern)].map((m) => m[1]),
+  );
+  return [
+    ...new Set(
+      [...named.join("\n").matchAll(/(?<![\w/])#(\d+)\b/g)].map((m) => Number(m[1])),
+    ),
+  ];
+}
+
 /**
  * @param {object} pr
  * @param {string | null} pr.body
- * @param {string} pr.template The project's pull request template.
+ * @param {string | null} pr.template The project's pull request template, null if it has none.
  * @param {string[]} pr.files Paths the pull request changes.
  * @param {Record<number, number[]>} pr.openBlockers Open blockers by ticket.
  * @returns {string[]} The problems, empty when there are none.
@@ -67,6 +87,9 @@ export function checkPullRequest({ body, template, files, openBlockers }) {
   if (files.length && files.every((file) => DOCS_ONLY.test(file))) return [];
 
   const problems = [];
+  if (template === null) {
+    problems.push("The project has no .github/pull_request_template.md. Add it.");
+  }
   const text = readable(body);
 
   const tickets = closedTickets(body);
@@ -108,10 +131,10 @@ export function checkPullRequest({ body, template, files, openBlockers }) {
   }
   if (
     files.some((file) => MIGRATION.test(file)) &&
-    EMPTY.test(field(review, "Second review"))
+    !COMMIT.test(field(review, "Second review"))
   ) {
     problems.push(
-      'Review: this changes a migration, so "Second review" needs the result of a review from a new session.',
+      'Review: this changes a migration, so "Second review" needs the commit that was reviewed in a new session, and the findings.',
     );
   }
 

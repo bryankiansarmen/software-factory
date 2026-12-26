@@ -16,7 +16,9 @@ Shared CI for Python is added with the first Python project. Until then, a Pytho
 
 ## The PR check
 
-`pr-check` reads the PR's description and fails if something is missing. It proves that a review was recorded, not that it was good. A migration also needs a second review, from a new session.
+`pr-check` reads the PR's description and fails if something is missing. It proves that a review was recorded, not that it was good. A migration also needs a second review, from a new session, with the reviewed commit named.
+
+Blockers count whether they are linked on GitHub or written under "Blocked by" in the ticket. The PR that first adds the template is checked against its own copy.
 
 It runs again when the description is edited. After closing a blocker, re-run it by hand.
 

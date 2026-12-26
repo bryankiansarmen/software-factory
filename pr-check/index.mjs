@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { checkPullRequest, closedTickets } from "./check.mjs";
+import { checkPullRequest, closedTickets, writtenBlockers } from "./check.mjs";
 
 const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_EVENT_PATH } = process.env;
 
@@ -15,8 +15,40 @@ async function get(path, accept = "application/vnd.github+json") {
       signal: AbortSignal.timeout(30_000),
     },
   );
-  if (!response.ok) throw new Error(`GET ${path}: HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(`GET ${path}: HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
   return accept.includes("raw") ? response.text() : response.json();
+}
+
+async function getOr(fallback, request) {
+  try {
+    return await request();
+  } catch (error) {
+    if (error.status === 404) return fallback;
+    throw error;
+  }
+}
+
+const getTemplate = (ref) =>
+  getOr(null, () =>
+    get(
+      `contents/.github/pull_request_template.md?ref=${encodeURIComponent(ref)}`,
+      "application/vnd.github.raw+json",
+    ),
+  );
+
+async function getOpenBlockers(ticket) {
+  const { body } = await get(`issues/${ticket}`);
+  const [linked, written] = await Promise.all([
+    // The ticket exists, so a 404 means dependencies aren't available here.
+    getOr([], () => getAll(`issues/${ticket}/dependencies/blocked_by`)),
+    Promise.all(writtenBlockers(body).map((number) => get(`issues/${number}`))),
+  ]);
+  const open = [...linked, ...written].filter(({ state }) => state === "open");
+  return [...new Set(open.map(({ number }) => number))];
 }
 
 async function getAll(path) {
@@ -37,21 +69,15 @@ try {
   const { number } = event.pull_request;
   // Read again, because a re-run gets the description from the first run.
   const pr = await get(`pulls/${number}`);
-  const [files, template] = await Promise.all([
-    getAll(`pulls/${number}/files`),
-    // From the target branch, so a pull request can't loosen its own rules.
-    get(
-      `contents/.github/pull_request_template.md?ref=${encodeURIComponent(pr.base.ref)}`,
-      "application/vnd.github.raw+json",
-    ),
-  ]);
+  const files = await getAll(`pulls/${number}/files`);
+  // From the target branch, so a pull request can't loosen its own rules. The
+  // one that first adds the template is checked against its own copy.
+  const template =
+    (await getTemplate(pr.base.ref)) ?? (await getTemplate(pr.head.sha));
 
   const openBlockers = {};
   for (const ticket of closedTickets(pr.body)) {
-    const blockers = await getAll(`issues/${ticket}/dependencies/blocked_by`);
-    openBlockers[ticket] = blockers
-      .filter((blocker) => blocker.state === "open")
-      .map((blocker) => blocker.number);
+    openBlockers[ticket] = await getOpenBlockers(ticket);
   }
 
   const problems = checkPullRequest({
