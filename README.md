@@ -19,6 +19,7 @@ The four hexagons are gates that only the owner passes. Everything between them 
 | [`standards/`](standards/quality-bar.md) | The quality bar and the default stack |
 | [`templates/base/`](templates/base) | Files every project starts with, including the hook that blocks agents at the gates |
 | [`.github/workflows/`](.github/workflows) | CI that projects call instead of copying |
+| [`pr-check/`](pr-check) | The check that a PR has a ticket, checklist and review record |
 | [`docs/adr/`](docs/adr) | Why the factory is designed this way |
 | [`GLOSSARY.md`](GLOSSARY.md) | What the terms mean |
 
@@ -33,7 +34,7 @@ The four hexagons are gates that only the owner passes. Everything between them 
 
 - [x] Foundation: workflow, standards, base template and shared CI
 - [x] Proof: connect one existing project
-- [ ] Full run: take one feature from spec to retro
+- [x] Full run: take one feature from spec to retro
 - [ ] Ideas: score candidates and choose the first new product
 - [ ] First product: build it, extracting a Python AI template along the way
 - [ ] Later: full-stack template and unattended work

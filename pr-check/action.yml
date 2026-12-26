@@ -1,0 +1,9 @@
+name: PR check
+description: Fails a pull request that has no ticket, checklist or review record, or whose ticket is still blocked.
+inputs:
+  token:
+    description: Needs read access to contents, issues and pull requests.
+    default: ${{ github.token }}
+runs:
+  using: node24
+  main: index.mjs

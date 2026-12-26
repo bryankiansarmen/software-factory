@@ -11,7 +11,7 @@ From idea to released software. **Bold** steps are gates that only the owner pas
 | **5. Approve spec** | Read it, then merge the PR | Agreed spec |
 | 6. Slice | `/mattpocock-skills:to-tickets` | Tickets with their order |
 | 7. Build | New session on a new branch: `/mattpocock-skills:implement #12` | Reviewed commits |
-| 8. Submit | Ask for a PR using the project's template | PR with evidence |
+| 8. Submit | Ask for a PR using the project's template | PR with evidence and a review record |
 | **9. Merge** | Read the evidence and the diff, then merge | Updated `main` and preview |
 | **10. Release** | Follow the project's release steps | Live version |
 | 11. Learn | `/mattpocock-skills:retro` after each milestone | At most three improvements |
@@ -33,7 +33,7 @@ Add the four scores in the form: value, skills, effort and cost. Each runs from 
 
 - **Planner:** steps 4 and 6.
 - **Builder:** steps 7 and 8.
-- **Reviewer:** the review that `/implement` runs at the end, using agents that did not see the build. For risky changes, such as payments, permissions or migrations, run `/mattpocock-skills:code-review main` again in a new session.
+- **Reviewer:** the review that `/implement` runs at the end, using agents that did not see the build. For risky changes, such as payments, permissions or migrations, run `/mattpocock-skills:code-review main` again in a new session, and add the result to the PR under **Second review**. For migrations, CI requires it.
 
 Don't use `/implement-spec` for now. It runs several builders at once, which decision record 0004 rules out.
 
