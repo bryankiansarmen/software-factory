@@ -21,14 +21,17 @@ const good = template
   .replaceAll("- [ ]", "- [x]")
   .replace(/- \[x\] (AI behaviour.*)/, "- [ ] $1. N/A: no AI features");
 
-const run = (change = {}) =>
+const run = ({ openBlockers = [], ...change } = {}) =>
   checkPullRequest({
     body: good,
     template,
     files: ["lib/a.ts"],
     commits: ["abc1234def"],
-    openBlockers: {},
-    ticketProblems: [],
+    tickets: closedTickets(change.body === undefined ? good : change.body).map((number) => ({
+      number,
+      openBlockers,
+      problems: [],
+    })),
     ...change,
   });
 const failsWith = (change, ...patterns) => {
@@ -63,8 +66,7 @@ test("finds the tickets a description closes", () => {
 });
 
 test("an open blocker fails", () => {
-  failsWith({ openBlockers: { 12: [11, 9] } }, /#12 is still blocked by #11, #9/);
-  assert.deepEqual(run({ openBlockers: { 12: [] } }), []);
+  failsWith({ openBlockers: [11, 9] }, /#12 is still blocked by #11, #9/);
 });
 
 test("checklist items can't be left open or removed", () => {
@@ -122,6 +124,15 @@ test("finds the blockers written in a ticket", () => {
   reads("**Blocked by:** #1", [1]);
   reads("Blocked by #1", [1]);
   reads("Blocked by:\n\n- #1\n- #2\n\nSee #5", [1, 2]);
+  reads("Blocked by: #3\n- #4\n\nSee #5", [3, 4]);
+  reads("**Blocked by**\n\n- #3", [3]);
+  reads("## Blocked by: #3", [3]);
+  reads("Blocked by: GH-3", [], ["GH-3"]);
+  reads("Blocked by:\nGH-3", [], ["GH-3"]);
+  reads("Blocked by:\n\nGH-3", [], ["GH-3"]);
+  reads("Blocked by issue #3", [], ["issue #3"]);
+  reads("Blocked by 2FA rollout", []);
+  reads("### Blocked by\n\n1. #3\n2. #4: Upgrade to Node 24", [3, 4]);
   for (const none of ["none", "None (was #5)", "_No response_", ""])
     reads("### Blocked by\n\n" + none, []);
   reads(null, []);
@@ -133,6 +144,9 @@ test("finds the blockers written in a ticket", () => {
     "Part of #3",
     "#3, 4",
     "#3, part of #1",
+    "#3 or 4",
+    "#3 / 4",
+    "None yet, but #5 must land first",
   ])
     reads("### Blocked by\n\n" + other, [], [other]);
 });
@@ -147,7 +161,7 @@ async function runAction(routes) {
   const server = createServer((request, response) => {
     const path = request.url.replace("/repos/o/r/", "").replace("?per_page=100&page=1", "");
     const found = routes[path];
-    response.statusCode = found === undefined ? 404 : 200;
+    response.statusCode = found === undefined ? 404 : (found.status ?? 200);
     response.end(typeof found === "string" ? found : JSON.stringify(found ?? {}));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -237,10 +251,33 @@ test("a wrong issue number is named and doesn't hide other problems", async () =
   assert.match(ticket.stdout, /Ticket #12 doesn't exist/);
   assert.match(ticket.stdout, /"Outcome" is empty/);
 
+  const forbidden = await runAction({
+    ...missing,
+    "issues/12/dependencies/blocked_by": { status: 403 },
+  });
+  assert.equal(forbidden.code, 1);
+  assert.match(forbidden.stdout, /Could not check #12\..*HTTP 403/);
+  assert.match(forbidden.stdout, /"Outcome" is empty/);
+
   const unreadable = await runAction({
     ...routes,
     "issues/12": { number: 12, state: "open", body: "### Blocked by\n\nGH-11" },
   });
   assert.equal(unreadable.code, 1);
   assert.match(unreadable.stdout, /Can't read "GH-11" under "Blocked by" in #12/);
+});
+
+test("the latest commit counts even when GitHub doesn't list it", async () => {
+  const latest = "fed9876abc";
+  const result = await runAction({
+    ...routes,
+    "pulls/1": {
+      ...routes["pulls/1"],
+      body: good.replace("**Second review:**", "**Second review:** fed9876, no findings"),
+      head: { sha: latest },
+    },
+    "pulls/1/files": [{ filename: "supabase/migrations/1.sql" }],
+    "issues/12": { number: 12, state: "open", body: null },
+  });
+  assert.equal(result.code, 0, result.stdout);
 });

@@ -7,11 +7,12 @@ const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)\b/gi;
 const NO_TICKET = /^No ticket:[ \t]*\S/im;
 const EMPTY = /^(n\/?a|none|no|not needed|not applicable|todo|tbd|-)?\W*$/i;
 
-const BLOCKED_BY_HEADING = /^#{1,6}[ \t]+Blocked by:?[ \t]*$/i;
-const BLOCKED_BY_LABEL =
-  /^[ \t]*(?:[-*][ \t]+)?\**Blocked by\**(?::\**[ \t]*(.*)|[ \t]+(#?\d.*))$/i;
-const NO_BLOCKERS = /^(none|nothing|n\/a)\b/i;
-const MORE_ISSUES = /#\d|\/(issues|pull)\/\d|\bGH-\d|^\s*(,|&|and\b)\s*\d/i;
+const HEADING = /^ {0,3}#{1,6}[ \t]/;
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
+const BLOCKED_BY = /^[\W_]*Blocked by(?![a-z0-9])[*_:\s]*(.*)$/i;
+const NO_LONGER_BLOCKED = /^(none|nothing|n\/a)\s*\(was\b[^)]*\)\.?$/i;
+const NUMBER = /\b\d+\b/;
+const ISSUE_REFERENCE = /#\d|\/(issues|pull)\/\d|\bGH-\d/i;
 const COMMIT = /\b[0-9a-f]{7,40}\b/gi;
 
 const withoutComments = (text) => text.replace(/<!--[\s\S]*?(-->|$)/g, "");
@@ -61,43 +62,58 @@ export function closedTickets(body) {
   return issueNumbers(readable(body).matchAll(CLOSES));
 }
 
-// A ticket names its blockers under a "Blocked by" heading, which the ticket form
-// creates, or after a "Blocked by:" label, on the same line or in a list below it.
+// The lines that say what blocks a ticket. Under a heading, that is everything up
+// to the next heading. After a label, it is the paragraph and any list below it.
 function blockerLines(text) {
   const found = [];
-  let inside = null;
+  let block = null;
+  let afterBlank = false;
   for (const line of text.split("\n")) {
-    const label = line.match(BLOCKED_BY_LABEL);
-    if (BLOCKED_BY_HEADING.test(line)) inside = "heading";
-    else if (label) {
-      const rest = (label[1] ?? label[2]).trim();
-      if (rest) found.push(rest);
-      inside = rest ? null : "label";
-    } else if (/^#{1,6}[ \t]/.test(line)) inside = null;
-    else if (inside === "label" && line.trim() && !/^\s*([-*]\s|#?\d)/.test(line)) inside = null;
-    else if (inside) found.push(line);
+    const start = line.match(BLOCKED_BY);
+    if (start) {
+      block = { heading: HEADING.test(line), empty: !start[1] };
+      found.push(start[1]);
+    } else if (HEADING.test(line)) {
+      block = null;
+    } else if (block && line.trim()) {
+      const newParagraph = afterBlank && !LIST_ITEM.test(line);
+      if (newParagraph && !block.heading && !block.empty) block = null;
+      else {
+        block.empty = false;
+        found.push(line);
+      }
+    }
+    afterBlank = !line.trim();
   }
   return found;
 }
 
-/**
- * The blockers written in a ticket's text, open or not. Lines that name an issue
- * in another way are returned as unreadable, because a guess could miss a blocker.
- */
+// The issues a line names as "#3, #4", which a title may follow. Null if it has a
+// number that can't be read that way, because a guess could miss a blocker.
+function readBlockers(entry) {
+  if (!NUMBER.test(entry) || NO_LONGER_BLOCKED.test(entry)) return [];
+  const list = entry.match(/^#\d+\b(?:(?:\s*[,&]\s*|\s+and\s+|\s+)#\d+\b)*/i)?.[0];
+  if (!list) return null;
+  const rest = entry.slice(list.length);
+  const isTitle = /^\s*[-–—:(]/.test(rest) || !NUMBER.test(rest);
+  return isTitle && !ISSUE_REFERENCE.test(rest) ? [...list.matchAll(/#(\d+)/g)] : null;
+}
+
+/** The blockers written in a ticket's text, open or not, and lines it can't read. */
 export function writtenBlockers(ticketBody) {
-  const refs = [];
+  const found = [];
   const unreadable = [];
   for (const line of blockerLines(readable(ticketBody))) {
     const entry = line
-      .replace(/^\s*[-*]\s+(\[[ xX]\]\s*)?/, "")
+      .replace(LIST_ITEM, "")
+      .replace(/^\[[ xX]\]\s*/, "")
       .replace(/[`*]/g, "")
       .trim();
-    if (!/\d/.test(entry) || NO_BLOCKERS.test(entry)) continue;
-    const list = entry.match(/^#\d+\b(?:(?:\s*[,&]\s*|\s+and\s+|\s+)#\d+\b)*/i)?.[0];
-    if (!list || MORE_ISSUES.test(entry.slice(list.length))) unreadable.push(entry);
-    else refs.push(...list.matchAll(/#(\d+)/g));
+    const blockers = readBlockers(entry);
+    if (blockers) found.push(...blockers);
+    else unreadable.push(entry);
   }
-  return { numbers: issueNumbers(refs), unreadable };
+  return { numbers: issueNumbers(found), unreadable };
 }
 
 /**
@@ -106,8 +122,8 @@ export function writtenBlockers(ticketBody) {
  * @param {string | null} pr.template The project's pull request template, null if it has none.
  * @param {string[]} pr.files Paths the pull request changes.
  * @param {string[]} pr.commits Full ids of the pull request's commits.
- * @param {Record<number, number[]>} pr.openBlockers Open blockers by ticket.
- * @param {string[]} pr.ticketProblems Problems found while reading the tickets.
+ * @param {{ number: number, openBlockers: number[], problems: string[] }[]} pr.tickets
+ *   The tickets it closes, with any problems found while reading them.
  * @returns {string[]} The problems, empty when there are none.
  */
 export function checkPullRequest({
@@ -115,8 +131,7 @@ export function checkPullRequest({
   template,
   files,
   commits,
-  openBlockers,
-  ticketProblems,
+  tickets,
 }) {
   // The owner's approval is the review of a spec.
   if (files.length && files.every((file) => DOCS_ONLY.test(file))) return [];
@@ -127,21 +142,18 @@ export function checkPullRequest({
   }
   const text = readable(body);
 
-  const tickets = closedTickets(body);
   if (!tickets.length && !NO_TICKET.test(text)) {
     problems.push('No ticket. Add "Closes #12", or "No ticket: <reason>".');
   }
-  for (const ticket of tickets) {
-    const blockers = openBlockers[ticket] ?? [];
-    if (blockers.length) {
-      const list = blockers.map((n) => `#${n}`).join(", ");
+  for (const { number, openBlockers, problems: ticketProblems } of tickets) {
+    if (openBlockers.length) {
+      const list = openBlockers.map((n) => `#${n}`).join(", ");
       problems.push(
-        `#${ticket} is still blocked by ${list}. Close it when it is done, then re-run this check.`,
+        `#${number} is still blocked by ${list}. Close it when it is done, then re-run this check.`,
       );
     }
+    problems.push(...ticketProblems);
   }
-
-  problems.push(...ticketProblems);
 
   const checklist = items(section(text, "Checklist"));
   for (const { text: wanted } of items(section(readable(template), "Checklist"))) {
@@ -166,11 +178,11 @@ export function checkPullRequest({
   for (const label of ["Findings", "Outcome"]) {
     if (!field(review, label)) problems.push(`Review: "${label}" is empty.`);
   }
-  const named = field(review, "Second review").match(COMMIT) ?? [];
-  const reviewed = named.some((id) =>
+  const idsInReview = field(review, "Second review").match(COMMIT) ?? [];
+  const namesCommit = idsInReview.some((id) =>
     commits.some((commit) => commit.startsWith(id.toLowerCase())),
   );
-  if (files.some((file) => MIGRATION.test(file)) && !reviewed) {
+  if (files.some((file) => MIGRATION.test(file)) && !namesCommit) {
     problems.push(
       'Review: this changes a migration, so "Second review" needs the commit of this pull request that was reviewed in a new session, and the findings.',
     );

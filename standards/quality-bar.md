@@ -18,7 +18,7 @@ Shared CI for Python is added with the first Python project. Until then, a Pytho
 
 `pr-check` reads the PR's description and fails if something is missing. It proves that a review was recorded, not that it was good. A migration also needs a second review, from a new session, that names a commit in the PR. If a rebase replaces that commit, the review has to be repeated.
 
-Blockers count whether they are linked on GitHub or written under "Blocked by" in the ticket. Write them as `#3, #4` or `none`: anything else that contains a number fails, so that no blocker is missed. The PR that first adds the template is checked against its own copy.
+Blockers count whether they are linked on GitHub or written under "Blocked by" in the ticket. Start that part with a "Blocked by" heading or a line that begins with those words. Write `none`, or issues as `#3, #4`, with a title after a dash if you like. An entry with a number the check can't read fails. The PR that first adds the template is checked against its own copy.
 
 It runs again when the description is edited. After closing a blocker, re-run it by hand.
 
