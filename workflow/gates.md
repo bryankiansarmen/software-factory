@@ -26,7 +26,7 @@ Set this on GitHub once CI has run for the first time, under **Settings → Rule
 
 - Apply it to the default branch.
 - Require a pull request, with 0 approvals. You can't approve your own PR, and agents use your account.
-- Require the CI checks to pass.
+- Require the CI checks to pass, including `record` from `pr.yml`.
 - Block force pushes and deletions.
 
 Because agents use your GitHub account, GitHub can't tell your merge from theirs. The hook makes that distinction, so merge from the GitHub website.

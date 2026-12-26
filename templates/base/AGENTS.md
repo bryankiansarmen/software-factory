@@ -14,6 +14,14 @@
 
 {Rules an agent would break without being told, each with its reason. Delete this section if there are none.}
 
+## Building a ticket
+
+- One ticket per session. The owner starts it with `/mattpocock-skills:implement #<ticket>`.
+- Start only when every ticket that blocks it is closed.
+- Get the change reviewed before opening the PR, by an agent that did not see the build.
+- Write the PR description from `.github/pull_request_template.md`, even if a skill brings its own template. CI checks it.
+- After the PR, stop and give the owner the command for the next ticket. Don't start it in the same session, even if asked to proceed.
+
 ## Gates
 
 The owner alone chooses ideas, approves specs, merges PRs and releases to production.

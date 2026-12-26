@@ -10,8 +10,15 @@ What must pass before the owner is asked to merge.
 | End-to-end smoke test, including an accessibility scan | Web apps | `node-ci.yml` with `e2e: true` |
 | Evals at or above the baseline | AI features | Project CI |
 | Review against the spec and coding standards | All changes | `/implement`, before the PR |
+| Ticket with no open blockers, checklist and review record | All PRs except specs | `pr-check`, called by `pr.yml` |
 
 Shared CI for Python is added with the first Python project. Until then, a Python project runs the same kinds of checks in its own workflow.
+
+## The PR check
+
+`pr-check` reads the PR's description and fails if something is missing. It proves that a review was recorded, not that it was good. A migration also needs a second review, from a new session.
+
+It runs again when the description is edited. After closing a blocker, re-run it by hand.
 
 ## Flaky tests
 
