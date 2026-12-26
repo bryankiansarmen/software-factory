@@ -26,7 +26,9 @@ const run = (change = {}) =>
     body: good,
     template,
     files: ["lib/a.ts"],
+    commits: ["abc1234def"],
     openBlockers: {},
+    ticketProblems: [],
     ...change,
   });
 const failsWith = (change, ...patterns) => {
@@ -89,7 +91,7 @@ test("findings can be a list with bold text", () => {
 test("a migration needs a second review", () => {
   const files = ["supabase/migrations/1_a.sql"];
   failsWith({ files }, /migration/);
-  for (const excuse of ["Not needed", "N/A: additive only", "pending", "\n\nMore text."]) {
+  for (const excuse of ["Not needed", "N/A: additive only", "pending", "see 20261226", "defaced column", "\n\nMore text."]) {
     failsWith(
       { files, body: good.replace("**Second review:**", `**Second review:** ${excuse}`) },
       /migration/,
@@ -110,14 +112,29 @@ test("a spec needs no review record, but mixed changes do", () => {
 });
 
 test("finds the blockers written in a ticket", () => {
+  const reads = (body, numbers, unreadable = []) =>
+    assert.deepEqual(writtenBlockers(body), { numbers, unreadable }, body);
   const form = "### Spec\n\ndocs/specs/a.md #7\n\n### Blocked by\n\n#12, #13\n\n### Notes\n\n#14";
-  assert.deepEqual(writtenBlockers(form), [12, 13]);
-  assert.deepEqual(writtenBlockers(form.replaceAll("\n", "\r\n")), [12, 13]);
-  assert.deepEqual(writtenBlockers("## Blocked by\n\n- #3\n- #4"), [3, 4]);
-  assert.deepEqual(writtenBlockers("Blocked by: #1, #2\n\nSee #5"), [1, 2]);
-  assert.deepEqual(writtenBlockers("**Blocked by:** #1"), [1]);
-  assert.deepEqual(writtenBlockers("### Blocked by\n\nnone"), []);
-  assert.deepEqual(writtenBlockers(null), []);
+  reads(form, [12, 13]);
+  reads(form.replaceAll("\n", "\r\n"), [12, 13]);
+  reads("## Blocked by\n\n- #3\n- [ ] #4 - Add OAuth2", [3, 4]);
+  reads("Blocked by: #1, #2 and #3\n\nSee #5", [1, 2, 3]);
+  reads("**Blocked by:** #1", [1]);
+  reads("Blocked by #1", [1]);
+  reads("Blocked by:\n\n- #1\n- #2\n\nSee #5", [1, 2]);
+  for (const none of ["none", "None (was #5)", "_No response_", ""])
+    reads("### Blocked by\n\n" + none, []);
+  reads(null, []);
+  for (const other of [
+    "12",
+    "GH-12",
+    "o/r#12",
+    "https://github.com/o/r/issues/12",
+    "Part of #3",
+    "#3, 4",
+    "#3, part of #1",
+  ])
+    reads("### Blocked by\n\n" + other, [], [other]);
 });
 
 test("a project without a template fails, except for a spec", () => {
@@ -164,6 +181,7 @@ const templateAt = (ref) => `contents/.github/pull_request_template.md?ref=${ref
 const routes = {
   "pulls/1": { body: good, base: { ref: "main" }, head: { sha: "abc" } },
   "pulls/1/files": [{ filename: "lib/a.ts" }],
+  "pulls/1/commits": [{ sha: "abc1234def" }],
   [templateAt("main")]: template,
   "issues/12": { number: 12, state: "open", body: "### Blocked by\n\n#11, #10" },
   "issues/11": { number: 11, state: "open" },
@@ -174,6 +192,7 @@ test("the action finds open blockers that are linked or written", async () => {
   const written = await runAction(routes);
   assert.equal(written.code, 1);
   assert.match(written.stdout, /#12 is still blocked by #11\./);
+  assert.match(written.stdout, /::warning::.*#12/);
 
   const both = await runAction({
     ...routes,
@@ -204,4 +223,24 @@ test("the action uses the pull request's template only when the target has none"
 
   const none = await runAction(setup);
   assert.match(none.stdout, /no \.github\/pull_request_template\.md/);
+});
+
+test("a wrong issue number is named and doesn't hide other problems", async () => {
+  const body = good.replace("Nothing to fix", "");
+  const { "issues/11": _, ...missing } = { ...routes, "pulls/1": { ...routes["pulls/1"], body } };
+  const blocker = await runAction(missing);
+  assert.match(blocker.stdout, /#12 says it is blocked by #11, which doesn't exist/);
+  assert.match(blocker.stdout, /"Outcome" is empty/);
+
+  const { "issues/12": __, ...noTicket } = missing;
+  const ticket = await runAction(noTicket);
+  assert.match(ticket.stdout, /Ticket #12 doesn't exist/);
+  assert.match(ticket.stdout, /"Outcome" is empty/);
+
+  const unreadable = await runAction({
+    ...routes,
+    "issues/12": { number: 12, state: "open", body: "### Blocked by\n\nGH-11" },
+  });
+  assert.equal(unreadable.code, 1);
+  assert.match(unreadable.stdout, /Can't read "GH-11" under "Blocked by" in #12/);
 });
